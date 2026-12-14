@@ -1,0 +1,6 @@
+[submodule "ref/cannbot-skills"]
+	path = ref/cannbot-skills
+	url = https://gitcode.com/cann/cannbot-skills.git
+[submodule "ref/cannbot-knowledge"]
+	path = ref/cannbot-knowledge
+	url = https://gitcode.com/cann/cannbot-knowledge.git
