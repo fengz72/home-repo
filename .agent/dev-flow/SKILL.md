@@ -1,35 +1,39 @@
 ---
 name: dev-flow
-description: 'Universal development & delivery workflow (plan → execute on local or remote SSH/Docker via configured Executor → review by Reviewer A & optional Reviewer B → deliver/PR). Triggers: /dev-flow, /ship, "implement in <env>", "让 foreman 做", "发到容器里做".'
+description: 编排开发、独立检视与验收。用于 /dev-flow、/ship 或要求按此流程交付的任务。
 ---
 
-# dev-flow（通用研发工作流）
+# dev-flow
 
-按 **规划 → 委派执行 → 检视 → 交付** 闭环推进工程任务；仅几行的微调可直接处理，无需派发。
+**Orchestrator 分析编排 → 实施与验证 → Reviewer 独立检视 → Orchestrator 验收。**
 
-## 0. 角色绑定（换模型 / 换执行器只改此处）
-- **Orchestrator / Reviewer A**：当前会话模型（当前为 T3 Code 中的 Gemini），负责拆解、需求对齐检视与最终仲裁。
-- **Executor**：`pi-foreman` MCP（本机统一用 `env="local"`，远端用对应 SSH/Docker 环境；`foreman_envs/run/send/wait/inspect/read`）。
-- **Reviewer B**：`disabled`（可选第二独立检视者；未来接入 Codex / GPT 等时在此填写调用方式，中大型任务在 plan 与 diff 阶段触发）。
+复杂度只决定谁执行。所有实施任务都要经过独立检视和最终验收。用户只要求分析、规划或检视时，限于所要求的阶段。
 
-## 1. 路由与规划
-1. 先调 `foreman_envs()` 确认目标环境、默认 `cwd`、`readOnly` 与 `workspaces[].role`（本机选 `"local"`，按需传 `cwd`）。
-2. **小任务**（≤2 文件、无公共接口变更、或用户要求直接做）→ `foreman_run(..., mode="execute")`。
-3. **中大型任务** → `foreman_run(..., mode="plan")`（物理锁定 `write/edit`）→ 拿到 `plan` 后由 **Reviewer A** 自审（若 **Reviewer B** 非 `disabled`，同步交其独立审阅）→ 按「阻断 / 建议 / 可忽略」仲裁，有阻断项则 `foreman_send(F, 修订意见)`（不传 `mode` 保持锁定）→ 确认后再 `foreman_send(F, "开始实现", mode="execute")` 解锁执行；遇重大架构分歧再问用户。
-4. 同仓库并发修改传 `worktree: true`。
+## 1. Orchestrator 分析编排
 
-## 2. 执行与等待循环
-- `running` → 循环 `foreman_wait`（勿重复 `foreman_run`；重试复用同一 `requestId`）。
-- `needs_decision` → 将 `decision.question` 与 `options` 原样转问用户，回填 `foreman_send`。
-- `needs_mentor` → **不打扰用户**，由 Orchestrator 直接用 `foreman_inspect` / `foreman_read` 排查后经 `foreman_send` 给出指导。
-- `failed` / `aborted` → 结合 `errorReason` 决定 `foreman_send` 续跑或汇报用户。
+当前会话担任 Orchestrator。遵循目标项目的 `AGENTS.md`，明确目标、范围、验收条件和验证方法，记录改前基线。按改动风险、依赖和验证难度选择执行者。
 
-## 3. 执行者内置协同能力（按需在 task 中指派）
-- **并行子任务**：让执行者用 `spawn`（可选 `role: scout|worker|reviewer`、`worktree: true`）+ `collect_spawn`。
-- **长期会话互通**：让执行者用 `intercom`（`roster` 查在线状态、`ask` 阻塞问答、`send` 支持 `followUp` / `silent` / `steer`、`cancel` 撤回）。
-- **联网与顾问**：执行者自带宿主机 `web_search` / `fetch_content` 及已配置的 `ask_teacher`（结果随 `consultations[]` 返回）。
+| 任务 | 判断依据 | 执行者 |
+|---|---|---|
+| 简单 | 目标明确、影响集中、低风险且容易验证 | Orchestrator 用当前模型直接执行 |
+| 复杂 | 跨模块协调、关键行为变更、排查或验证难度高 | Orchestrator 拆分任务，委派 Pi + CANNBOT 执行 |
 
-## 4. 检视、交付与红线
-- 拿到 `done` 后，用 `foreman_inspect(env, "diff" | "status")`、`foreman_read` 与 `artifacts.testSummary` 提取改动与测试证据，由 **Reviewer A** 检视（若 **Reviewer B** 非 `disabled`，将 diff 与改动清单交给 B 独立复审，再由 A 仲裁）；有阻断问题直接 `foreman_send(F, 修改意见)` 返工复检。
-- 若 `artifacts.prUrl` 为空且存在 `artifacts.branch`，在宿主机用 `gh pr create` 创建 PR，并在总结中给出需求、方案、检视结论、实测结果与链接。
-- 只用 `foreman_inspect` / `foreman_read` 查看必要片段，**不拉整段会话日志**；不在 `readOnly` 环境期待写文件；严禁把密钥/token 写入任务、PR 或日志。
+独立选择环境。按用户指定环境、代码位置和工具链，选择 `local` 本地开发验证、`remote` 远端开发验证或 `hybrid` 本地开发并远端验证。远端任务也可以简单。
+
+## 2. 实施与验证
+
+所选执行者按 [执行与检视说明](references/execution.md) 完成修改和验证。修复缺陷尽量先复现再回归，性能对比保持硬件、输入、精度要求和测量方法一致。记录实际改动、受测版本、环境、命令、结果和未验证项。
+
+## 3. Reviewer 独立检视
+
+Orchestrator 将需求、实际改动和验证证据交给独立只读的 Reviewer。即使由当前模型直接实施且测试通过，也必须送审。
+
+- **通过**。进入 Orchestrator 验收。
+- **需修改**。由原执行者返工、重测，再交 Reviewer 复检。
+- **证据不足**。补齐材料或补测后复检。缺少明确结论时向 Reviewer 追问。
+
+## 4. Orchestrator 验收
+
+逐项核对验收条件、必需测试和 Reviewer 结论。仅当全部满足且交付版本与受审版本一致时报告完成。代码再变更须重验、复检。受阻时保留成果并说明缺口。
+
+总结改动、实测结果、检视结论与剩余风险。仅按用户明确要求执行 commit、push、开 PR、merge 或 tag，开 PR 前核对仓库、分支和已有 PR。
