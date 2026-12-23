@@ -20,6 +20,7 @@
 
 - `ref/` 下是 submodule，只作参考阅读，不要在其中修改或提交内容；需要引用的内容复制到 `workspace/` 或 `wiki/` 中。
 - 只修改当前任务需要的文件，不要顺手格式化或重写无关内容。
+- 有更简单的实现方案时，主动提出。
 - 未经用户明确要求，不执行 commit、push、merge、tag。
 - 未经用户明确要求，不修改 submodule 指向的 commit 或 `.gitmodules`。
 
