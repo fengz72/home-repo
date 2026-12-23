@@ -14,7 +14,6 @@
   - `ref/cannbot-knowledge/` —— cannbot-knowledge 知识库
 - `wiki/` —— LLM Wiki 文档
 - `chats/` —— 聊天记录归档
-- `.agent/` —— 本仓的 Agent skills
 
 ## 工作边界
 
